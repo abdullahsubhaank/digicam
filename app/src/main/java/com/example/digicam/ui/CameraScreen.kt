@@ -2,7 +2,6 @@ package com.example.digicam.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.util.Size
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -49,9 +48,9 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.Preview
-import androidx.camera.core.resolutionselector.ResolutionSelector
-import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.camera.core.SurfaceRequest
 import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.digicam.CameraViewModel
@@ -87,7 +86,19 @@ fun CameraScreen(viewModel: CameraViewModel, modifier: Modifier = Modifier) {
         if (!hasPermission) permissionLauncher.launch(Manifest.permission.CAMERA)
     }
 
-    val glView = remember { DigicamGLView(context) }
+    var useStandardPreview by remember { mutableStateOf(false) }
+    val glView = remember {
+        DigicamGLView(context) { error ->
+            useStandardPreview = true
+            viewModel.showMessage("GPU preview unavailable - using standard preview")
+        }
+    }
+    val fallbackPreviewView = remember {
+        PreviewView(context).apply {
+            scaleType = PreviewView.ScaleType.FILL_CENTER
+            implementationMode = PreviewView.ImplementationMode.PERFORMANCE
+        }
+    }
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     val mainExecutor = remember { ContextCompat.getMainExecutor(context) }
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
@@ -100,7 +111,7 @@ fun CameraScreen(viewModel: CameraViewModel, modifier: Modifier = Modifier) {
         }
     }
 
-    DisposableEffect(hasPermission, lifecycleOwner) {
+    DisposableEffect(hasPermission, lifecycleOwner, useStandardPreview) {
         var cameraProvider: ProcessCameraProvider? = null
         if (hasPermission) {
             val future = ProcessCameraProvider.getInstance(context)
@@ -108,65 +119,83 @@ fun CameraScreen(viewModel: CameraViewModel, modifier: Modifier = Modifier) {
                 {
                     try {
                         val provider = future.get()
-                        val surfaceProvider = Preview.SurfaceProvider { request ->
-                            scope.launch {
-                                val surface = glView.surfaceReady.await()
-                                glView.setFrameFormat(
-                                    request.resolution.width,
-                                    request.resolution.height,
-                                    glView.display.rotation
-                                )
-                                request.provideSurface(surface, mainExecutor) { }
+                        val preview = Preview.Builder().build()
+                        if (useStandardPreview) {
+                            preview.surfaceProvider = fallbackPreviewView.surfaceProvider
+                        } else {
+                            preview.surfaceProvider = Preview.SurfaceProvider { request ->
+                                scope.launch {
+                                    try {
+                                        val surface = glView.surfaceReady.await()
+                                        glView.setFrameFormat(
+                                            request.resolution.width,
+                                            request.resolution.height,
+                                            glView.display.rotation
+                                        )
+                                        request.provideSurface(surface, mainExecutor) { result ->
+                                            if (result.resultCode !=
+                                                SurfaceRequest.Result.RESULT_SURFACE_USED_SUCCESSFULLY
+                                            ) {
+                                                useStandardPreview = true
+                                            }
+                                        }
+                                    } catch (_: Exception) {
+                                        useStandardPreview = true
+                                    }
+                                }
                             }
-                        }
-                        val preview = Preview.Builder().build().also {
-                            it.surfaceProvider = surfaceProvider
                         }
                         val capture = ImageCapture.Builder()
                             .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                             .setTargetRotation(glView.display.rotation)
                             .build()
-                        val analysis = ImageAnalysis.Builder()
-                            .setResolutionSelector(
-                                ResolutionSelector.Builder()
-                                    .setResolutionStrategy(
-                                        ResolutionStrategy(
-                                            Size(160, 120),
-                                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
-                                        )
-                                    )
-                                    .build()
-                            )
-                            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                            .build()
                         var scratch = ByteArray(0)
                         var lastMetering = 0L
-                        analysis.setAnalyzer(analysisExecutor) { image ->
-                            try {
-                                val now = System.currentTimeMillis()
-                                if (now - lastMetering >= METERING_INTERVAL_MS) {
-                                    lastMetering = now
-                                    val plane = image.planes[0]
-                                    val needed = plane.buffer.remaining()
-                                    if (scratch.size < needed) scratch = ByteArray(needed)
-                                    plane.buffer.get(scratch, 0, needed)
-                                    val luminance = AutoFlash.meanLuminance(
-                                        scratch, image.width, image.height, plane.rowStride
-                                    )
-                                    viewModel.onAmbientLuminance(luminance)
+                        val analysis = ImageAnalysis.Builder()
+                            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                            .build()
+                            .apply {
+                                setAnalyzer(analysisExecutor) { image ->
+                                    try {
+                                        val now = System.currentTimeMillis()
+                                        if (now - lastMetering >= METERING_INTERVAL_MS) {
+                                            lastMetering = now
+                                            val plane = image.planes[0]
+                                            val needed = plane.buffer.remaining()
+                                            if (scratch.size < needed) scratch = ByteArray(needed)
+                                            plane.buffer.get(scratch, 0, needed)
+                                            val luminance = AutoFlash.meanLuminance(
+                                                scratch, image.width, image.height, plane.rowStride
+                                            )
+                                            viewModel.onAmbientLuminance(luminance)
+                                        }
+                                    } catch (_: Exception) {
+                                        // Metering is optional; keep the camera running.
+                                    } finally {
+                                        image.close()
+                                    }
                                 }
-                            } finally {
-                                image.close()
                             }
-                        }
                         provider.unbindAll()
-                        provider.bindToLifecycle(
-                            lifecycleOwner,
-                            CameraSelector.DEFAULT_BACK_CAMERA,
-                            preview,
-                            capture,
-                            analysis
-                        )
+                        try {
+                            provider.bindToLifecycle(
+                                lifecycleOwner,
+                                CameraSelector.DEFAULT_BACK_CAMERA,
+                                preview,
+                                capture,
+                                analysis
+                            )
+                        } catch (_: Exception) {
+                            // Some devices cannot run ImageAnalysis alongside preview/capture;
+                            // retry without metering rather than failing the camera.
+                            provider.unbindAll()
+                            provider.bindToLifecycle(
+                                lifecycleOwner,
+                                CameraSelector.DEFAULT_BACK_CAMERA,
+                                preview,
+                                capture
+                            )
+                        }
                         cameraProvider = provider
                         imageCapture = capture
                     } catch (e: Exception) {
@@ -242,7 +271,7 @@ fun CameraScreen(viewModel: CameraViewModel, modifier: Modifier = Modifier) {
             }
         } else {
             AndroidView(
-                factory = { glView },
+                factory = { if (useStandardPreview) fallbackPreviewView else glView },
                 modifier = Modifier
                     .fillMaxSize()
                     .pointerInput(Unit) { detectTapGestures { shoot() } }

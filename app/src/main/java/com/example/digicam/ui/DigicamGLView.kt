@@ -122,7 +122,10 @@ private val QUAD_VERTICES = floatArrayOf(
 )
 
 /** GLSurfaceView that renders CameraX frames through the digicam look in real time. */
-class DigicamGLView(context: Context) : GLSurfaceView(context), GLSurfaceView.Renderer {
+class DigicamGLView(
+    context: Context,
+    private val onInitError: (Throwable) -> Unit = {}
+) : GLSurfaceView(context), GLSurfaceView.Renderer {
 
     /** Completes once the GL thread has created the camera input SurfaceTexture. */
     val surfaceReady = CompletableDeferred<Surface>()
@@ -196,6 +199,15 @@ class DigicamGLView(context: Context) : GLSurfaceView(context), GLSurfaceView.Re
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+        try {
+            initGl()
+        } catch (t: Throwable) {
+            surfaceReady.completeExceptionally(t)
+            post { onInitError(t) }
+        }
+    }
+
+    private fun initGl() {
         GLES20.glClearColor(0.08f, 0.06f, 0.05f, 1f)
         program = createProgram(VERTEX_SHADER, FRAGMENT_SHADER)
         uniforms = intArrayOf(
