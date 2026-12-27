@@ -151,6 +151,7 @@ class DigicamGLView(context: Context) : GLSurfaceView(context), GLSurfaceView.Re
     private var surfaceTexture: SurfaceTexture? = null
     private var program = 0
     private var externalTextureId = 0
+    private var vertexBufferId = 0
     private var vertexBuffer: FloatBuffer? = null
     private val texMatrix = FloatArray(16)
     private var uniforms = IntArray(0)
@@ -182,6 +183,10 @@ class DigicamGLView(context: Context) : GLSurfaceView(context), GLSurfaceView.Re
             if (externalTextureId != 0) {
                 GLES20.glDeleteTextures(1, intArrayOf(externalTextureId), 0)
                 externalTextureId = 0
+            }
+            if (vertexBufferId != 0) {
+                GLES20.glDeleteBuffers(1, intArrayOf(vertexBufferId), 0)
+                vertexBufferId = 0
             }
             if (program != 0) {
                 GLES20.glDeleteProgram(program)
@@ -220,6 +225,17 @@ class DigicamGLView(context: Context) : GLSurfaceView(context), GLSurfaceView.Re
                 put(QUAD_VERTICES)
                 position(0)
             }
+        val buffers = IntArray(1)
+        GLES20.glGenBuffers(1, buffers, 0)
+        vertexBufferId = buffers[0]
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vertexBufferId)
+        GLES20.glBufferData(
+            GLES20.GL_ARRAY_BUFFER,
+            vertexBuffer!!.capacity() * 4,
+            vertexBuffer,
+            GLES20.GL_STATIC_DRAW
+        )
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
 
         val textures = IntArray(1)
         GLES20.glGenTextures(1, textures, 0)
@@ -323,9 +339,11 @@ class DigicamGLView(context: Context) : GLSurfaceView(context), GLSurfaceView.Re
         GLES20.glUniform2f(uniforms[15], vignetteScaleX, vignetteScaleY)
         GLES20.glUniform1f(uniforms[16], (System.nanoTime() % 1_000_000L) / 1000f)
 
-        val buffer = vertexBuffer ?: return
+        if (program == 0 || vertexBufferId == 0) return
         val position = GLES20.glGetAttribLocation(program, "aPosition")
         val texCoord = GLES20.glGetAttribLocation(program, "aTexCoord")
+        if (position < 0 || texCoord < 0) return
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vertexBufferId)
         GLES20.glEnableVertexAttribArray(position)
         GLES20.glVertexAttribPointer(position, 2, GLES20.GL_FLOAT, false, 16, 0)
         GLES20.glEnableVertexAttribArray(texCoord)
@@ -336,6 +354,7 @@ class DigicamGLView(context: Context) : GLSurfaceView(context), GLSurfaceView.Re
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         GLES20.glDisableVertexAttribArray(position)
         GLES20.glDisableVertexAttribArray(texCoord)
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
     }
 
     private fun createProgram(vertexSource: String, fragmentSource: String): Int {
