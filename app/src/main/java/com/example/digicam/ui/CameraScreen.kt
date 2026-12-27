@@ -129,8 +129,7 @@ fun CameraScreen(viewModel: CameraViewModel, modifier: Modifier = Modifier) {
                                         val surface = glView.surfaceReady.await()
                                         glView.setFrameFormat(
                                             request.resolution.width,
-                                            request.resolution.height,
-                                            glView.display.rotation
+                                            request.resolution.height
                                         )
                                         request.provideSurface(surface, mainExecutor) { result ->
                                             if (result.resultCode !=
@@ -305,6 +304,7 @@ fun CameraScreen(viewModel: CameraViewModel, modifier: Modifier = Modifier) {
                         }
                         viewModel.setGrid(next)
                     },
+                    onShutterClick = ::shoot,
                     onSettingsClick = { showSettings = true },
                     hintVisible = uiState.showHint,
                     modifier = Modifier

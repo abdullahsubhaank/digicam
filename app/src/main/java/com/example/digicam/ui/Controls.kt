@@ -30,6 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -53,6 +55,7 @@ fun Controls(
     onFlashStrengthChange: (Float) -> Unit,
     onGrainStrengthChange: (Float) -> Unit,
     onGridCycle: () -> Unit,
+    onShutterClick: () -> Unit,
     onSettingsClick: () -> Unit,
     hintVisible: Boolean,
     modifier: Modifier = Modifier
@@ -124,7 +127,7 @@ fun Controls(
 
         if (hintVisible) {
             Text(
-                text = "TAP ANYWHERE OR PRESS VOLUME TO SHOOT",
+                text = "TAP, SHUTTER, OR VOLUME TO SHOOT",
                 color = LabelColor.copy(alpha = 0.85f),
                 fontFamily = FontFamily.Monospace,
                 fontSize = 11.sp,
@@ -222,6 +225,31 @@ fun Controls(
                     value = uiState.effect.grainStrength,
                     onChange = onGrainStrengthChange
                 )
+
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(62.dp)
+                            .clip(CircleShape)
+                            .background(Amber)
+                            .border(3.dp, Color(0xFFF5EDD8), CircleShape)
+                            .clickable(onClick = onShutterClick)
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = "Take photo"
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF2A2118))
+                        )
+                    }
+                }
             }
         }
     }

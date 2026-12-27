@@ -4,7 +4,7 @@ A free, open-source digicam-style camera app for Android. Shoot with the look of
 
 ## Features
 
-- **Tap or volume key to capture.** No shutter button.
+- **Tap anywhere, press the shutter button, or press volume to capture.**
 - **Presets:** Normal, Flash, Warm, Grain
 - **Flash color:** Yellow, Red, Blue, Green, White
 - **Automatic flash:** meters ambient light from the camera feed and scales flash strength for dark scenes; tap **AUTO** to switch it off and use the manual slider
@@ -20,7 +20,7 @@ A free, open-source digicam-style camera app for Android. Shoot with the look of
 Early development. The live GPU-shader preview, automatic flash metering, capture, controls, grid, and CPU filter pipeline all work.
 
 - [x] Camera preview and capture
-- [x] Tap and volume-key capture
+- [x] Tap, shutter button, and volume-key capture
 - [x] Preset row and flash color selection
 - [x] Automatic flash calculation from ambient light
 - [x] Flash and grain sliders

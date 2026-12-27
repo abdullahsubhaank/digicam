@@ -93,7 +93,7 @@ void main() {
     }
 
     if (uFlashStrength > 0.001) {
-        float d = clamp(length((vDisplayUv - vec2(0.5, 0.45)) * uFlashScale), 0.0, 1.0);
+        float d = clamp(length((vDisplayUv - vec2(0.5, 0.55)) * uFlashScale), 0.0, 1.0);
         float radial = mix(0.92, 0.42, smoothstep(0.0, 0.45, d)) * (1.0 - smoothstep(0.45, 1.0, d));
         vec3 flash = uFlashColor * clamp((radial + 0.16) * uFlashStrength, 0.0, 1.0);
         color = 1.0 - (1.0 - color) * (1.0 - flash);
@@ -114,11 +114,12 @@ void main() {
 }
 """
 
+// Standard GL quad: (0,0) at bottom-left, matching CameraX's SurfaceTexture transform matrix.
 private val QUAD_VERTICES = floatArrayOf(
-    -1f, -1f, 0f, 1f,
-    1f, -1f, 1f, 1f,
-    -1f, 1f, 0f, 0f,
-    1f, 1f, 1f, 0f
+    -1f, -1f, 0f, 0f,
+    1f, -1f, 1f, 0f,
+    -1f, 1f, 0f, 1f,
+    1f, 1f, 1f, 1f
 )
 
 /** GLSurfaceView that renders CameraX frames through the digicam look in real time. */
@@ -138,9 +139,6 @@ class DigicamGLView(
 
     @Volatile
     private var frameHeight = 1
-
-    @Volatile
-    private var frameRotation = 0
 
     @Volatile
     private var viewWidth = 1
@@ -171,11 +169,10 @@ class DigicamGLView(
         requestRender()
     }
 
-    /** CameraX provides the frame size and rotation when the preview surface is requested. */
-    fun setFrameFormat(width: Int, height: Int, rotationDegrees: Int) {
+    /** CameraX provides the display-oriented frame size when the preview surface is requested. */
+    fun setFrameFormat(width: Int, height: Int) {
         frameWidth = width.coerceAtLeast(1)
         frameHeight = height.coerceAtLeast(1)
-        frameRotation = rotationDegrees
         requestRender()
     }
 
@@ -300,9 +297,9 @@ class DigicamGLView(
         texture.getTransformMatrix(texMatrix)
 
         val params = effect
-        val swapped = frameRotation % 180 != 0
-        val frameW = if (swapped) frameHeight else frameWidth
-        val frameH = if (swapped) frameWidth else frameHeight
+        // CameraX's SurfaceRequest resolution is already in display orientation.
+        val frameW = frameWidth
+        val frameH = frameHeight
         val frameAspect = frameW.toFloat() / frameH
         val viewAspect = viewWidth.toFloat() / viewHeight
         val scaleX: Float
