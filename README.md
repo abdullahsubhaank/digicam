@@ -7,24 +7,27 @@ A free, open-source digicam-style camera app for Android. Shoot with the look of
 - **Tap or volume key to capture.** No shutter button.
 - **Presets:** Normal, Flash, Warm, Grain
 - **Flash color:** Yellow, Red, Blue, Green, White
+- **Automatic flash:** meters ambient light from the camera feed and scales flash strength for dark scenes; tap **AUTO** to switch it off and use the manual slider
 - **Flash strength and grain strength:** quick sliders on the main screen
 - **Grid overlay:** off, rule of thirds, or center crosshair
+- **Live GPU preview:** OpenGL ES shader shows the exact look before you shoot
 - **Filter pipeline:** warm color grade, colored radial flash, chromatic aberration, softness, grain, vignette, and JPEG re-encode
 - **Settings:** save quality, about, license
 - **Saves to** `Pictures/Digicam` in your gallery
 
 ## Status
 
-Early development. The camera preview, capture, controls, grid, and CPU filter pipeline work. Live GPU-shader preview is the next step.
+Early development. The live GPU-shader preview, automatic flash metering, capture, controls, grid, and CPU filter pipeline all work.
 
 - [x] Camera preview and capture
 - [x] Tap and volume-key capture
 - [x] Preset row and flash color selection
+- [x] Automatic flash calculation from ambient light
 - [x] Flash and grain sliders
 - [x] Grid overlay
 - [x] Filter pipeline (color grade, flash, grain, chromatic aberration, softness, vignette, JPEG re-encode)
+- [x] Live preview with GPU shaders
 - [x] Settings: save quality, about, license
-- [ ] Live preview with GPU shaders
 - [ ] Release signing and F-Droid metadata
 
 ## Building
@@ -50,12 +53,14 @@ Run unit tests with `./gradlew testDebugUnitTest`.
 ```
 app/src/main/java/com/example/digicam/
   MainActivity.kt          Entry point, permissions, volume keys
-  CameraViewModel.kt       Shared UI state and capture requests
+  CameraViewModel.kt       Shared UI state, auto flash, capture requests
   model/Models.kt          Presets, flash colors, grid styles, effect params
+  image/AutoFlash.kt       Ambient light metering and flash strength calculation
   image/DigicamPipeline.kt Color grade, flash, grain, aberration, softness, vignette
   image/PhotoSaver.kt      Capture, EXIF orientation, MediaStore saving
-  ui/CameraScreen.kt       Preview, tap-to-capture, capture to MediaStore
-  ui/Controls.kt           Preset row, flash dots, bottom controls
+  ui/DigicamGLView.kt      OpenGL ES live shader preview
+  ui/CameraScreen.kt       CameraX binding, tap-to-capture, MediaStore saving
+  ui/Controls.kt           Preset row, auto-flash toggle, flash dots, bottom controls
   ui/GridOverlay.kt        Grid drawing
   ui/SettingsScreen.kt     Settings
 ```

@@ -1,5 +1,6 @@
 package com.example.digicam
 
+import com.example.digicam.image.AutoFlash
 import com.example.digicam.image.colorMatrixValues
 import com.example.digicam.model.EffectParams
 import com.example.digicam.model.FlashColor
@@ -81,5 +82,41 @@ class DigicamLogicTest {
         vm.requestCapture()
         assertEquals(Unit, received.receive())
         job.cancel()
+    }
+
+    @Test
+    fun `mean luminance reads subsampled limited-range Y plane`() {
+        val dark = ByteArray(64 * 64) { 16.toByte() }
+        assertEquals(0f, AutoFlash.meanLuminance(dark, 64, 64, 64), 0.001f)
+        val bright = ByteArray(64 * 64) { 235.toByte() }
+        assertEquals(1f, AutoFlash.meanLuminance(bright, 64, 64, 64), 0.001f)
+    }
+
+    @Test
+    fun `auto flash gets stronger as scene gets darker`() {
+        val dark = AutoFlash.suggestStrength(0.10f)
+        val indoor = AutoFlash.suggestStrength(0.35f)
+        val daylight = AutoFlash.suggestStrength(0.80f)
+        assertTrue(dark > indoor)
+        assertTrue(indoor > daylight)
+        assertEquals(0f, daylight, 0.001f)
+        assertTrue(dark <= 0.85f)
+    }
+
+    @Test
+    fun `viewModel auto flash applies to effective effect and manual slider disables it`() {
+        val vm = CameraViewModel()
+        assertTrue(vm.uiState.value.autoFlash)
+        repeat(20) { vm.onAmbientLuminance(0.10f) }
+        assertTrue(vm.uiState.value.autoFlashStrength > 0.5f)
+        assertEquals(vm.uiState.value.autoFlashStrength, vm.effectiveEffect().flashStrength, 0.001f)
+
+        vm.setFlashStrength(0.25f)
+        assertEquals(false, vm.uiState.value.autoFlash)
+        assertEquals(0.25f, vm.effectiveEffect().flashStrength, 0.001f)
+
+        vm.setAutoFlash(true)
+        assertEquals(true, vm.uiState.value.autoFlash)
+        assertEquals(vm.uiState.value.autoFlashStrength, vm.effectiveEffect().flashStrength, 0.001f)
     }
 }

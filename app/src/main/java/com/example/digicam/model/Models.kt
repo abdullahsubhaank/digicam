@@ -2,7 +2,7 @@ package com.example.digicam.model
 
 /**
  * All parameters of the early-2000s compact camera look.
- * Kept as plain data so the same values can later be passed as GPU shader uniforms.
+ * These same values are passed as uniforms to the live GPU shader preview.
  */
 data class EffectParams(
     val warmth: Float = 0f,          // -1..1, positive = amber/warm cast
@@ -97,6 +97,8 @@ enum class Preset(val label: String, val defaults: EffectParams) {
 data class CameraUiState(
     val preset: Preset = Preset.NORMAL,
     val effect: EffectParams = Preset.NORMAL.defaults,
+    val autoFlash: Boolean = true,
+    val autoFlashStrength: Float = 0f,
     val grid: GridStyle = GridStyle.OFF,
     val saveQuality: Int = 92,
     val isCapturing: Boolean = false,

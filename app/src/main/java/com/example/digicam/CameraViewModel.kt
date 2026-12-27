@@ -2,7 +2,9 @@ package com.example.digicam
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.digicam.image.AutoFlash
 import com.example.digicam.model.CameraUiState
+import com.example.digicam.model.EffectParams
 import com.example.digicam.model.FlashColor
 import com.example.digicam.model.GridStyle
 import com.example.digicam.model.Preset
@@ -23,17 +25,51 @@ class CameraViewModel : ViewModel() {
     private val _captureRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val captureRequests: SharedFlow<Unit> = _captureRequests.asSharedFlow()
 
+    private var ambientLuminance = 1f
+
+    /** Effect used by both the live GPU preview and the saved photo. */
+    fun effectiveEffect(): EffectParams {
+        val state = _uiState.value
+        return if (state.autoFlash) {
+            state.effect.copy(flashStrength = state.autoFlashStrength)
+        } else {
+            state.effect
+        }
+    }
+
     fun selectPreset(preset: Preset) {
         _uiState.update { it.copy(preset = preset, effect = preset.defaults) }
+    }
+
+    fun setAutoFlash(enabled: Boolean) {
+        _uiState.update {
+            it.copy(
+                autoFlash = enabled,
+                autoFlashStrength = if (enabled) AutoFlash.suggestStrength(ambientLuminance) else it.autoFlashStrength
+            )
+        }
+    }
+
+    /** Called by ImageAnalysis with the latest mean scene luminance (0..1). */
+    fun onAmbientLuminance(luminance: Float) {
+        ambientLuminance = luminance.coerceIn(0f, 1f)
+        if (!_uiState.value.autoFlash) return
+        val target = AutoFlash.suggestStrength(ambientLuminance)
+        _uiState.update { state ->
+            val smoothed = AutoFlash.smooth(state.autoFlashStrength, target)
+            if (kotlin.math.abs(smoothed - state.autoFlashStrength) < 0.004f) state
+            else state.copy(autoFlashStrength = smoothed)
+        }
     }
 
     fun setFlashColor(color: FlashColor) {
         _uiState.update { it.copy(effect = it.effect.copy(flashColor = color)) }
     }
 
+    /** Manual flash adjustment switches off auto flash. */
     fun setFlashStrength(strength: Float) {
         val value = strength.coerceIn(0f, 1f)
-        _uiState.update { it.copy(effect = it.effect.copy(flashStrength = value)) }
+        _uiState.update { it.copy(autoFlash = false, effect = it.effect.copy(flashStrength = value)) }
     }
 
     fun setGrainStrength(strength: Float) {
@@ -60,7 +96,7 @@ class CameraViewModel : ViewModel() {
     }
 
     fun triggerFlashPulse() {
-        val effect = _uiState.value.effect
+        val effect = effectiveEffect()
         _uiState.update {
             it.copy(
                 flashPulse = System.currentTimeMillis(),

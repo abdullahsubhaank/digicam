@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.digicam.image.AutoFlash
 import com.example.digicam.model.CameraUiState
 import com.example.digicam.model.FlashColor
 import com.example.digicam.model.Preset
@@ -47,6 +48,7 @@ private val LabelColor = Color(0xFFE8DFC8)
 fun Controls(
     uiState: CameraUiState,
     onPresetSelect: (Preset) -> Unit,
+    onAutoFlashToggle: (Boolean) -> Unit,
     onFlashColorSelect: (FlashColor) -> Unit,
     onFlashStrengthChange: (Float) -> Unit,
     onGrainStrengthChange: (Float) -> Unit,
@@ -75,6 +77,25 @@ fun Controls(
                 letterSpacing = 2.sp
             )
             Spacer(Modifier.weight(1f))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (uiState.autoFlash) Amber else PanelBg)
+                    .clickable(onClick = { onAutoFlashToggle(!uiState.autoFlash) })
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = if (uiState.autoFlash) {
+                        "AUTO ${AutoFlash.percent(uiState.autoFlashStrength)}"
+                    } else {
+                        "AUTO OFF"
+                    },
+                    color = if (uiState.autoFlash) Color(0xFF1A1712) else LabelColor,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp
+                )
+            }
+            Spacer(Modifier.width(6.dp))
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
@@ -192,8 +213,8 @@ fun Controls(
                 }
 
                 SliderRow(
-                    label = "FLASH",
-                    value = uiState.effect.flashStrength,
+                    label = if (uiState.autoFlash) "AUTO" else "FLASH",
+                    value = if (uiState.autoFlash) uiState.autoFlashStrength else uiState.effect.flashStrength,
                     onChange = onFlashStrengthChange
                 )
                 SliderRow(

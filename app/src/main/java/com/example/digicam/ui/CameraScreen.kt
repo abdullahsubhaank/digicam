@@ -2,6 +2,7 @@ package com.example.digicam.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.util.Size
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -27,9 +28,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,17 +46,24 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.view.PreviewView
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.digicam.CameraViewModel
+import com.example.digicam.image.AutoFlash
 import com.example.digicam.image.captureAndSave
 import com.example.digicam.model.FlashColor
 import com.example.digicam.model.GridStyle
+import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private const val METERING_INTERVAL_MS = 180L
 
 @Composable
 fun CameraScreen(viewModel: CameraViewModel, modifier: Modifier = Modifier) {
@@ -61,6 +71,7 @@ fun CameraScreen(viewModel: CameraViewModel, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val view = LocalView.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
 
     var hasPermission by remember {
         mutableStateOf(
@@ -76,12 +87,18 @@ fun CameraScreen(viewModel: CameraViewModel, modifier: Modifier = Modifier) {
         if (!hasPermission) permissionLauncher.launch(Manifest.permission.CAMERA)
     }
 
-    val previewView = remember { PreviewView(context).apply {
-        scaleType = PreviewView.ScaleType.FILL_CENTER
-        implementationMode = PreviewView.ImplementationMode.PERFORMANCE
-    } }
+    val glView = remember { DigicamGLView(context) }
+    val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
+    val mainExecutor = remember { ContextCompat.getMainExecutor(context) }
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
     var showSettings by remember { mutableStateOf(false) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            analysisExecutor.shutdown()
+            glView.release()
+        }
+    }
 
     DisposableEffect(hasPermission, lifecycleOwner) {
         var cameraProvider: ProcessCameraProvider? = null
@@ -91,19 +108,64 @@ fun CameraScreen(viewModel: CameraViewModel, modifier: Modifier = Modifier) {
                 {
                     try {
                         val provider = future.get()
+                        val surfaceProvider = Preview.SurfaceProvider { request ->
+                            scope.launch {
+                                val surface = glView.surfaceReady.await()
+                                glView.setFrameFormat(
+                                    request.resolution.width,
+                                    request.resolution.height,
+                                    glView.display.rotation
+                                )
+                                request.provideSurface(surface, mainExecutor) { }
+                            }
+                        }
                         val preview = Preview.Builder().build().also {
-                            it.surfaceProvider = previewView.surfaceProvider
+                            it.surfaceProvider = surfaceProvider
                         }
                         val capture = ImageCapture.Builder()
                             .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
-                            .setTargetRotation(previewView.display.rotation)
+                            .setTargetRotation(glView.display.rotation)
                             .build()
+                        val analysis = ImageAnalysis.Builder()
+                            .setResolutionSelector(
+                                ResolutionSelector.Builder()
+                                    .setResolutionStrategy(
+                                        ResolutionStrategy(
+                                            Size(160, 120),
+                                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                                        )
+                                    )
+                                    .build()
+                            )
+                            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                            .build()
+                        var scratch = ByteArray(0)
+                        var lastMetering = 0L
+                        analysis.setAnalyzer(analysisExecutor) { image ->
+                            try {
+                                val now = System.currentTimeMillis()
+                                if (now - lastMetering >= METERING_INTERVAL_MS) {
+                                    lastMetering = now
+                                    val plane = image.planes[0]
+                                    val needed = plane.buffer.remaining()
+                                    if (scratch.size < needed) scratch = ByteArray(needed)
+                                    plane.buffer.get(scratch, 0, needed)
+                                    val luminance = AutoFlash.meanLuminance(
+                                        scratch, image.width, image.height, plane.rowStride
+                                    )
+                                    viewModel.onAmbientLuminance(luminance)
+                                }
+                            } finally {
+                                image.close()
+                            }
+                        }
                         provider.unbindAll()
                         provider.bindToLifecycle(
                             lifecycleOwner,
                             CameraSelector.DEFAULT_BACK_CAMERA,
                             preview,
-                            capture
+                            capture,
+                            analysis
                         )
                         cameraProvider = provider
                         imageCapture = capture
@@ -111,13 +173,18 @@ fun CameraScreen(viewModel: CameraViewModel, modifier: Modifier = Modifier) {
                         viewModel.showMessage("Camera unavailable: ${e.localizedMessage}")
                     }
                 },
-                ContextCompat.getMainExecutor(context)
+                mainExecutor
             )
         }
         onDispose {
             cameraProvider?.unbindAll()
             imageCapture = null
         }
+    }
+
+    // Keep the GPU preview uniforms in sync with the exact effect used for capture.
+    SideEffect {
+        glView.setEffectParams(viewModel.effectiveEffect())
     }
 
     fun shoot() {
@@ -140,9 +207,10 @@ fun CameraScreen(viewModel: CameraViewModel, modifier: Modifier = Modifier) {
                 return@collect
             }
             val state = viewModel.uiState.value
+            val effect = viewModel.effectiveEffect()
             viewModel.setCapturing(true)
             viewModel.triggerFlashPulse()
-            val result = captureAndSave(capture, state.effect, state.saveQuality, context)
+            val result = captureAndSave(capture, effect, state.saveQuality, context)
             viewModel.setCapturing(false)
             result.onSuccess {
                 viewModel.showMessage("Saved to Pictures/Digicam")
@@ -174,7 +242,7 @@ fun CameraScreen(viewModel: CameraViewModel, modifier: Modifier = Modifier) {
             }
         } else {
             AndroidView(
-                factory = { previewView },
+                factory = { glView },
                 modifier = Modifier
                     .fillMaxSize()
                     .pointerInput(Unit) { detectTapGestures { shoot() } }
@@ -196,6 +264,7 @@ fun CameraScreen(viewModel: CameraViewModel, modifier: Modifier = Modifier) {
                 Controls(
                     uiState = uiState,
                     onPresetSelect = viewModel::selectPreset,
+                    onAutoFlashToggle = viewModel::setAutoFlash,
                     onFlashColorSelect = viewModel::setFlashColor,
                     onFlashStrengthChange = viewModel::setFlashStrength,
                     onGrainStrengthChange = viewModel::setGrainStrength,
