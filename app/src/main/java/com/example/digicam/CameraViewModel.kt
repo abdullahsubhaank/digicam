@@ -81,6 +81,13 @@ class CameraViewModel : ViewModel() {
         _uiState.update { it.copy(grid = grid) }
     }
 
+    fun setZoomRatio(ratio: Float) {
+        val value = ratio.coerceAtLeast(1f)
+        if (kotlin.math.abs(value - _uiState.value.zoomRatio) > 0.001f) {
+            _uiState.update { it.copy(zoomRatio = value) }
+        }
+    }
+
     fun setSaveQuality(quality: Int) {
         _uiState.update { it.copy(saveQuality = quality.coerceIn(60, 100)) }
     }

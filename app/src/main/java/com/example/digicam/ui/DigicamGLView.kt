@@ -7,6 +7,7 @@ import android.util.Log
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.view.Surface
+import androidx.compose.ui.geometry.Offset
 import com.example.digicam.model.EffectParams
 import kotlinx.coroutines.CompletableDeferred
 import java.nio.ByteBuffer
@@ -21,14 +22,14 @@ private const val VERTEX_SHADER = """
 attribute vec4 aPosition;
 attribute vec2 aTexCoord;
 uniform mat4 uTexMatrix;
-uniform vec2 uScale;
+uniform vec2 uQuadScale;
 varying vec2 vTexCoord;
 varying vec2 vDisplayUv;
 void main() {
-    gl_Position = aPosition;
-    vec2 displayUv = (aTexCoord - 0.5) * uScale + 0.5;
-    vDisplayUv = displayUv;
-    vTexCoord = (uTexMatrix * vec4(displayUv, 0.0, 1.0)).xy;
+    // FIT_CENTER: shrink the quad so the whole 4:3 frame is shown, letterboxed, never cropped.
+    gl_Position = vec4(aPosition.xy * uQuadScale, 0.0, 1.0);
+    vDisplayUv = aTexCoord;
+    vTexCoord = (uTexMatrix * vec4(aTexCoord, 0.0, 1.0)).xy;
 }
 """
 
@@ -149,6 +150,12 @@ class DigicamGLView(
     private var viewHeight = 1
 
     @Volatile
+    private var quadScaleX = 1f
+
+    @Volatile
+    private var quadScaleY = 1f
+
+    @Volatile
     private var frameAvailable = false
 
     private var surfaceTexture: SurfaceTexture? = null
@@ -177,6 +184,20 @@ class DigicamGLView(
         frameWidth = width.coerceAtLeast(1)
         frameHeight = height.coerceAtLeast(1)
         requestRender()
+    }
+
+    /** Maps a point in view pixels to normalized [0..1] coordinates inside the visible frame. */
+    fun normalizedFramePoint(x: Float, y: Float): Offset? {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return null
+        val frameW = w * quadScaleX
+        val frameH = h * quadScaleY
+        val left = (w - frameW) / 2f
+        val top = (h - frameH) / 2f
+        val fx = (x - left) / frameW
+        val fy = (y - top) / frameH
+        return if (fx in 0f..1f && fy in 0f..1f) Offset(fx, fy) else null
     }
 
     fun release() {
@@ -212,7 +233,7 @@ class DigicamGLView(
         program = createProgram(VERTEX_SHADER, FRAGMENT_SHADER)
         uniforms = intArrayOf(
             GLES20.glGetUniformLocation(program, "uTexMatrix"),
-            GLES20.glGetUniformLocation(program, "uScale"),
+            GLES20.glGetUniformLocation(program, "uQuadScale"),
             GLES20.glGetUniformLocation(program, "uTexture"),
             GLES20.glGetUniformLocation(program, "uTexel"),
             GLES20.glGetUniformLocation(program, "uWarmth"),
@@ -305,23 +326,15 @@ class DigicamGLView(
         val frameH = frameHeight
         val frameAspect = frameW.toFloat() / frameH
         val viewAspect = viewWidth.toFloat() / viewHeight
-        // Symmetric center-crop to fill the screen; with a 16:9 frame on a tall
-        // phone this only trims a small strip from each side.
-        val scaleX: Float
-        val scaleY: Float
-        if (viewAspect > frameAspect) {
-            scaleX = 1f
-            scaleY = frameAspect / viewAspect
-        } else {
-            scaleX = viewAspect / frameAspect
-            scaleY = 1f
-        }
+        // FIT_CENTER: the entire frame fits inside the view, centered, with letterbox bars.
+        quadScaleX = min(1f, frameAspect / viewAspect)
+        quadScaleY = min(1f, viewAspect / frameAspect)
 
         if (!loggedLayout) {
             loggedLayout = true
             Log.d(
                 "DigicamGL",
-                "frame=${frameWidth}x${frameHeight} view=${viewWidth}x${viewHeight} scale=$scaleX,$scaleY"
+                "frame=${frameWidth}x${frameHeight} view=${viewWidth}x${viewHeight} quad=$quadScaleX,$quadScaleY"
             )
         }
 
@@ -344,7 +357,7 @@ class DigicamGLView(
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
         GLES20.glUseProgram(program)
         GLES20.glUniformMatrix4fv(uniforms[0], 1, false, texMatrix, 0)
-        GLES20.glUniform2f(uniforms[1], scaleX, scaleY)
+        GLES20.glUniform2f(uniforms[1], quadScaleX, quadScaleY)
         GLES20.glUniform1i(uniforms[2], 0)
         GLES20.glUniform2f(uniforms[3], 1f / frameW, 1f / frameH)
         GLES20.glUniform1f(uniforms[4], params.warmth)

@@ -64,6 +64,16 @@ class DigicamLogicTest {
     }
 
     @Test
+    fun `zoom ratio starts at 1 and clamps minimum`() {
+        val vm = CameraViewModel()
+        assertEquals(1f, vm.uiState.value.zoomRatio, 0.001f)
+        vm.setZoomRatio(2.4f)
+        assertEquals(2.4f, vm.uiState.value.zoomRatio, 0.001f)
+        vm.setZoomRatio(0.2f)
+        assertEquals(1f, vm.uiState.value.zoomRatio, 0.001f)
+    }
+
+    @Test
     fun `capture requests are emitted only when not capturing`() = runTest {
         val vm = CameraViewModel()
         val received = Channel<Unit>(Channel.UNLIMITED)

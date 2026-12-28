@@ -84,6 +84,15 @@ fun Controls(
                 fontSize = 16.sp,
                 letterSpacing = 2.sp
             )
+            if (uiState.zoomRatio > 1.01f) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "%.1fx".format(uiState.zoomRatio),
+                    color = LabelColor,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp
+                )
+            }
             Spacer(Modifier.weight(1f))
             Box(
                 modifier = Modifier
