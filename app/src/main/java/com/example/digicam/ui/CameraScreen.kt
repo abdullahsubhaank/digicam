@@ -2,6 +2,7 @@ package com.example.digicam.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.util.Size
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -49,6 +50,8 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.Preview
 import androidx.camera.core.SurfaceRequest
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -62,7 +65,7 @@ import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private const val METERING_INTERVAL_MS = 180L
+private const val METERING_INTERVAL_MS = 300L
 
 @Composable
 fun CameraScreen(viewModel: CameraViewModel, modifier: Modifier = Modifier) {
@@ -119,7 +122,18 @@ fun CameraScreen(viewModel: CameraViewModel, modifier: Modifier = Modifier) {
                 {
                     try {
                         val provider = future.get()
-                        val preview = Preview.Builder().build()
+                        val preview = Preview.Builder()
+                            .setResolutionSelector(
+                                ResolutionSelector.Builder()
+                                    .setResolutionStrategy(
+                                        ResolutionStrategy(
+                                            Size(1024, 768),
+                                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER
+                                        )
+                                    )
+                                    .build()
+                            )
+                            .build()
                         if (useStandardPreview) {
                             preview.surfaceProvider = fallbackPreviewView.surfaceProvider
                         } else {
@@ -147,11 +161,31 @@ fun CameraScreen(viewModel: CameraViewModel, modifier: Modifier = Modifier) {
                         val capture = ImageCapture.Builder()
                             .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                             .setTargetRotation(glView.display.rotation)
+                            .setResolutionSelector(
+                                ResolutionSelector.Builder()
+                                    .setResolutionStrategy(
+                                        ResolutionStrategy(
+                                            Size(1600, 1200),
+                                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER
+                                        )
+                                    )
+                                    .build()
+                            )
                             .build()
                         var scratch = ByteArray(0)
                         var lastMetering = 0L
                         val analysis = ImageAnalysis.Builder()
                             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                            .setResolutionSelector(
+                                ResolutionSelector.Builder()
+                                    .setResolutionStrategy(
+                                        ResolutionStrategy(
+                                            Size(160, 120),
+                                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER
+                                        )
+                                    )
+                                    .build()
+                            )
                             .build()
                             .apply {
                                 setAnalyzer(analysisExecutor) { image ->

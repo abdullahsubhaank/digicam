@@ -33,11 +33,7 @@ void main() {
 
 private const val FRAGMENT_SHADER = """
 #extension GL_OES_EGL_image_external : require
-#ifdef GL_FRAGMENT_PRECISION_HIGH
-precision highp float;
-#else
 precision mediump float;
-#endif
 uniform samplerExternalOES uTexture;
 uniform vec2 uTexel;
 uniform float uWarmth;
@@ -56,8 +52,11 @@ uniform float uSeed;
 varying vec2 vTexCoord;
 varying vec2 vDisplayUv;
 
+// Sin-free hash: much cheaper than sin() per pixel on mobile GPUs.
 float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7)) + uSeed) * 43758.5453123);
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031 + uSeed);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
 }
 
 vec3 grade(vec3 c) {
@@ -73,18 +72,19 @@ void main() {
     vec2 uv = vTexCoord;
     vec3 color = grade(texture2D(uTexture, uv).rgb);
 
-    if (uSoftness > 0.01) {
+    // Skip extra texture taps for subtle values; saved photos always get the full CPU pipeline.
+    if (uSoftness > 0.15) {
         vec2 d = uTexel * (1.0 + 3.0 * uSoftness);
         vec3 blur = (
-            texture2D(uTexture, uv + vec2(-d.x, -d.y)).rgb +
-            texture2D(uTexture, uv + vec2( d.x, -d.y)).rgb +
-            texture2D(uTexture, uv + vec2(-d.x,  d.y)).rgb +
-            texture2D(uTexture, uv + vec2( d.x,  d.y)).rgb
+            texture2D(uTexture, uv + vec2(-d.x, 0.0)).rgb +
+            texture2D(uTexture, uv + vec2( d.x, 0.0)).rgb +
+            texture2D(uTexture, uv + vec2(0.0, -d.y)).rgb +
+            texture2D(uTexture, uv + vec2(0.0,  d.y)).rgb
         ) * 0.25;
         color = mix(color, grade(blur), uSoftness);
     }
 
-    if (uAberrationShift > 0.00001) {
+    if (uAberrationShift > 0.0015) {
         float r = texture2D(uTexture, uv + vec2(uAberrationShift, 0.0)).r;
         float b = texture2D(uTexture, uv - vec2(uAberrationShift, 0.0)).b;
         color.r = r;
@@ -346,7 +346,8 @@ class DigicamGLView(
         GLES20.glUniform1f(uniforms[13], params.vignette)
         GLES20.glUniform2f(uniforms[14], flashScaleX, flashScaleY)
         GLES20.glUniform2f(uniforms[15], vignetteScaleX, vignetteScaleY)
-        GLES20.glUniform1f(uniforms[16], (System.nanoTime() % 1_000_000L) / 1000f)
+        // Keep the seed in [0, 1) so the mediump hash cannot overflow on mobile GPUs.
+        GLES20.glUniform1f(uniforms[16], (System.nanoTime() % 1_000_000L) / 1_000_000f)
 
         if (program == 0 || vertexBufferId == 0) return
         val position = GLES20.glGetAttribLocation(program, "aPosition")

@@ -15,7 +15,6 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.random.Random
 
 /** 4x5 color matrix (20 floats, row-major), matching android.graphics.ColorMatrix. */
 fun colorMatrixValues(params: EffectParams): FloatArray {
@@ -154,7 +153,11 @@ fun applyAberrationAndGrain(bitmap: Bitmap, params: EffectParams, seed: Long) {
         .roundToInt()
         .coerceIn(0, 6)
     val noiseAmp = params.grainStrength.coerceIn(0f, 1f) * 52f
-    val random = Random(seed)
+    if (shift == 0 && noiseAmp <= 0f) return
+
+    // Fast xorshift32 noise avoids allocating/advancing a Kotlin Random per pixel.
+    var rng = (seed xor 0x9E3779B9L).toInt()
+    if (rng == 0) rng = 1
 
     for (y in 0 until h) {
         val row = y * w
@@ -171,7 +174,10 @@ fun applyAberrationAndGrain(bitmap: Bitmap, params: EffectParams, seed: Long) {
                 b = src[row + (x - shift).coerceAtLeast(0)] and 0xFF
             }
             if (noiseAmp > 0f) {
-                val noise = (random.nextFloat() * 2f - 1f) * noiseAmp
+                rng = rng xor (rng shl 13)
+                rng = rng xor (rng ushr 17)
+                rng = rng xor (rng shl 5)
+                val noise = ((rng ushr 8).toFloat() / 8388608f - 1f) * noiseAmp
                 r = clampByte(r + noise)
                 g = clampByte(g + noise)
                 b = clampByte(b + noise)

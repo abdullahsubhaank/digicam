@@ -25,6 +25,10 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,6 +64,7 @@ fun Controls(
     hintVisible: Boolean,
     modifier: Modifier = Modifier
 ) {
+    var showTune by remember { mutableStateOf(false) }
     val gridLabel = when (uiState.grid) {
         com.example.digicam.model.GridStyle.OFF -> "OFF"
         com.example.digicam.model.GridStyle.THIRDS -> "3x3"
@@ -185,53 +190,53 @@ fun Controls(
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "FLASH",
-                        color = LabelColor,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        modifier = Modifier.width(48.dp)
-                    )
-                    FlashColor.entries.forEach { color ->
-                        val selected = color == uiState.effect.flashColor
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .padding(4.dp)
-                                .clip(CircleShape)
-                                .background(Color(color.rgb))
-                                .border(
-                                    width = if (selected) 2.dp else 1.dp,
-                                    color = if (selected) Amber else Color(0x66FFFFFF),
-                                    shape = CircleShape
-                                )
-                                .clickable(onClick = { onFlashColorSelect(color) })
+                if (showTune) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "FLASH",
+                            color = LabelColor,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            modifier = Modifier.width(48.dp)
                         )
-                        Spacer(Modifier.width(10.dp))
+                        FlashColor.entries.forEach { color ->
+                            val selected = color == uiState.effect.flashColor
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .padding(4.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(color.rgb))
+                                    .border(
+                                        width = if (selected) 2.dp else 1.dp,
+                                        color = if (selected) Amber else Color(0x66FFFFFF),
+                                        shape = CircleShape
+                                    )
+                                    .clickable(onClick = { onFlashColorSelect(color) })
+                            )
+                            Spacer(Modifier.width(10.dp))
+                        }
                     }
+
+                    SliderRow(
+                        label = if (uiState.autoFlash) "AUTO" else "FLASH",
+                        value = if (uiState.autoFlash) uiState.autoFlashStrength else uiState.effect.flashStrength,
+                        onChange = onFlashStrengthChange
+                    )
+                    SliderRow(
+                        label = "GRAIN",
+                        value = uiState.effect.grainStrength,
+                        onChange = onGrainStrengthChange
+                    )
                 }
 
-                SliderRow(
-                    label = if (uiState.autoFlash) "AUTO" else "FLASH",
-                    value = if (uiState.autoFlash) uiState.autoFlashStrength else uiState.effect.flashStrength,
-                    onChange = onFlashStrengthChange
-                )
-                SliderRow(
-                    label = "GRAIN",
-                    value = uiState.effect.grainStrength,
-                    onChange = onGrainStrengthChange
-                )
-
-                Box(
-                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                    contentAlignment = Alignment.Center
-                ) {
+                Box(modifier = Modifier.fillMaxWidth().padding(top = 2.dp)) {
                     Box(
                         modifier = Modifier
+                            .align(Alignment.Center)
                             .size(62.dp)
                             .clip(CircleShape)
                             .background(Amber)
@@ -247,6 +252,21 @@ fun Controls(
                                 .size(44.dp)
                                 .clip(CircleShape)
                                 .background(Color(0xFF2A2118))
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0x33FFFFFF))
+                            .clickable(onClick = { showTune = !showTune })
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = if (showTune) "LESS" else "TUNE",
+                            color = if (showTune) Amber else LabelColor,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp
                         )
                     }
                 }

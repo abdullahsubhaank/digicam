@@ -8,7 +8,7 @@ A free, open-source digicam-style camera app for Android. Shoot with the look of
 - **Presets:** Normal, Flash, Warm, Grain
 - **Flash color:** Yellow, Red, Blue, Green, White
 - **Automatic flash:** meters ambient light from the camera feed and scales flash strength for dark scenes; tap **AUTO** to switch it off and use the manual slider
-- **Flash strength and grain strength:** quick sliders on the main screen
+- **Flash strength and grain strength:** sliders under the **TUNE** toggle so the default view stays uncluttered
 - **Grid overlay:** off, rule of thirds, or center crosshair
 - **Live GPU preview:** OpenGL ES shader shows the exact look before you shoot
 - **Filter pipeline:** warm color grade, colored radial flash, chromatic aberration, softness, grain, vignette, and JPEG re-encode
