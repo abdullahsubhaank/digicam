@@ -3,6 +3,7 @@ package com.example.digicam.ui
 import android.content.Context
 import android.graphics.SurfaceTexture
 import android.opengl.GLES11Ext
+import android.util.Log
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.view.Surface
@@ -52,9 +53,10 @@ uniform float uSeed;
 varying vec2 vTexCoord;
 varying vec2 vDisplayUv;
 
-// Sin-free hash: much cheaper than sin() per pixel on mobile GPUs.
+// Sin-free hash: cheap on mobile GPUs; wrap coordinates to keep mediump precision.
 float hash(vec2 p) {
-    vec3 p3 = fract(vec3(p.xyx) * 0.1031 + uSeed);
+    vec2 q = mod(p, 128.0) * 0.03125;
+    vec3 p3 = fract(vec3(q.xyx) * 0.1031 + uSeed);
     p3 += dot(p3, p3.yzx + 33.33);
     return fract((p3.x + p3.y) * p3.z);
 }
@@ -100,7 +102,7 @@ void main() {
     }
 
     if (uGrainStrength > 0.001) {
-        float n = (hash(gl_FragCoord.xy) - 0.5) * uGrainStrength * 0.408;
+        float n = (hash(gl_FragCoord.xy) - 0.5) * uGrainStrength * 0.26;
         color += n;
     }
 
@@ -156,6 +158,7 @@ class DigicamGLView(
     private var vertexBuffer: FloatBuffer? = null
     private val texMatrix = FloatArray(16)
     private var uniforms = IntArray(0)
+    private var loggedLayout = false
 
     init {
         setEGLContextClientVersion(2)
@@ -302,6 +305,8 @@ class DigicamGLView(
         val frameH = frameHeight
         val frameAspect = frameW.toFloat() / frameH
         val viewAspect = viewWidth.toFloat() / viewHeight
+        // Symmetric center-crop to fill the screen; with a 16:9 frame on a tall
+        // phone this only trims a small strip from each side.
         val scaleX: Float
         val scaleY: Float
         if (viewAspect > frameAspect) {
@@ -310,6 +315,14 @@ class DigicamGLView(
         } else {
             scaleX = viewAspect / frameAspect
             scaleY = 1f
+        }
+
+        if (!loggedLayout) {
+            loggedLayout = true
+            Log.d(
+                "DigicamGL",
+                "frame=${frameWidth}x${frameHeight} view=${viewWidth}x${viewHeight} scale=$scaleX,$scaleY"
+            )
         }
 
         val rgb = params.flashColor.rgb

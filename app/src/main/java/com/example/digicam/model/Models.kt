@@ -100,7 +100,7 @@ data class CameraUiState(
     val autoFlash: Boolean = true,
     val autoFlashStrength: Float = 0f,
     val grid: GridStyle = GridStyle.OFF,
-    val saveQuality: Int = 92,
+    val saveQuality: Int = 95,
     val isCapturing: Boolean = false,
     val flashPulse: Long = 0L,
     val flashPulseColor: FlashColor = FlashColor.YELLOW,

@@ -152,7 +152,7 @@ fun applyAberrationAndGrain(bitmap: Bitmap, params: EffectParams, seed: Long) {
     val shift = (params.aberration.coerceIn(0f, 1f) * min(w, h) * 0.004f)
         .roundToInt()
         .coerceIn(0, 6)
-    val noiseAmp = params.grainStrength.coerceIn(0f, 1f) * 52f
+    val noiseAmp = params.grainStrength.coerceIn(0f, 1f) * 32f
     if (shift == 0 && noiseAmp <= 0f) return
 
     // Fast xorshift32 noise avoids allocating/advancing a Kotlin Random per pixel.
